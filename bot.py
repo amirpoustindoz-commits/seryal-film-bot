@@ -1,0 +1,295 @@
+
+import os
+import sqlite3
+import threading
+from flask import Flask
+from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
+from telegram.ext import (
+    Application, CommandHandler, CallbackQueryHandler,
+    MessageHandler, ContextTypes, filters
+)
+
+TOKEN = os.getenv("BOT_TOKEN")
+ADMIN_IDS = [int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()]
+
+CHANNELS = [
+    x.strip() for x in os.getenv("CHANNEL_IDS", "").split(",") if x.strip()
+]
+CHANNEL_LINKS = [
+    x.strip() for x in os.getenv("CHANNEL_LINKS", "").split(",") if x.strip()
+]
+
+DB = "movies.db"
+
+def init_db():
+    with sqlite3.connect(DB) as con:
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS movies (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                title TEXT NOT NULL,
+                category TEXT NOT NULL,
+                file_id TEXT NOT NULL,
+                description TEXT DEFAULT ''
+            )
+        """)
+
+def is_admin(user_id):
+    return user_id in ADMIN_IDS
+
+async def subscribed(user_id, context):
+    for channel in CHANNELS:
+        try:
+            member = await context.bot.get_chat_member(
+                chat_id=channel, user_id=user_id
+            )
+            if member.status in ("left", "kicked"):
+                return False
+        except Exception:
+            return False
+    return True
+
+def join_keyboard():
+    buttons = []
+    for i, link in enumerate(CHANNEL_LINKS):
+        buttons.append([
+            InlineKeyboardButton(
+                f"عضویت در کانال {i+1}", url=link
+            )
+        ])
+    buttons.append([
+        InlineKeyboardButton("✅ عضو شدم", callback_data="check")
+    ])
+    return InlineKeyboardMarkup(buttons)
+
+def main_keyboard():
+    return InlineKeyboardMarkup([
+        [
+            InlineKeyboardButton("🎬 فیلم‌ها", callback_data="films"),
+            InlineKeyboardButton("📺 سریال‌ها", callback_data="series")
+        ],
+        [
+            InlineKeyboardButton("🔎 جست‌وجو", callback_data="search")
+        ],
+        [
+            InlineKeyboardButton("👤 حساب کاربری", callback_data="account")
+        ]
+    ])
+
+async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user = update.effective_user
+
+    if not is_admin(user.id) and not await subscribed(user.id, context):
+        await update.message.reply_text(
+            "🎬 برای استفاده از ربات، ابتدا عضو هر سه کانال شو:",
+            reply_markup=join_keyboard()
+        )
+        return
+
+    await update.message.reply_text(
+        "🎬 به آرشیو فیلم و سریال خوش آمدی!",
+        reply_markup=main_keyboard()
+    )
+
+async def check_access(query, context):
+    user_id = query.from_user.id
+    if is_admin(user_id):
+        return True
+    if not await subscribed(user_id, context):
+        await query.message.reply_text(
+            "ابتدا عضو هر سه کانال شو:",
+            reply_markup=join_keyboard()
+        )
+        return False
+    return True
+
+async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    await query.answer()
+
+    if query.data == "check":
+        if await subscribed(query.from_user.id, context):
+            await query.message.reply_text(
+                "✅ عضویت تأیید شد! خوش آمدی.",
+                reply_markup=main_keyboard()
+            )
+        else:
+            await query.message.reply_text(
+                "❌ هنوز در همه کانال‌ها عضو نشده‌ای.",
+                reply_markup=join_keyboard()
+            )
+        return
+
+    if not await check_access(query, context):
+        return
+
+    if query.data in ("films", "series"):
+        category = "film" if query.data == "films" else "series"
+        with sqlite3.connect(DB) as con:
+            items = con.execute(
+                "SELECT id, title FROM movies WHERE category=? ORDER BY id DESC",
+                (category,)
+            ).fetchall()
+
+        if not items:
+            await query.message.reply_text("هنوز محتوایی اضافه نشده است.")
+            return
+
+        keyboard = [
+            [InlineKeyboardButton(title, callback_data=f"movie_{item_id}")]
+            for item_id, title in items
+        ]
+        await query.message.reply_text(
+            "یکی را انتخاب کن:",
+            reply_markup=InlineKeyboardMarkup(keyboard)
+        )
+
+    elif query.data == "search":
+        context.user_data["searching"] = True
+        await query.message.reply_text("🔎 اسم فیلم یا سریال را بفرست.")
+
+    elif query.data == "account":
+        await query.message.reply_text(
+            f"شناسه کاربری شما: {query.from_user.id}"
+        )
+
+    elif query.data.startswith("movie_"):
+        movie_id = int(query.data.split("_")[1])
+        with sqlite3.connect(DB) as con:
+            item = con.execute(
+                "SELECT title, file_id, description FROM movies WHERE id=?",
+                (movie_id,)
+            ).fetchone()
+
+        if item:
+            title, file_id, description = item
+            await context.bot.send_video(
+                chat_id=query.from_user.id,
+                video=file_id,
+                caption=f"🎬 {title}\n\n{description}"
+            )
+
+async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not context.user_data.get("searching"):
+        return
+
+    if not is_admin(update.effective_user.id):
+        if not await subscribed(update.effective_user.id, context):
+            await update.message.reply_text(
+                "ابتدا عضو کانال‌ها شو:",
+                reply_markup=join_keyboard()
+            )
+            return
+
+    term = update.message.text.strip()
+    context.user_data["searching"] = False
+
+    with sqlite3.connect(DB) as con:
+        items = con.execute(
+            "SELECT id, title FROM movies WHERE title LIKE ?",
+            (f"%{term}%",)
+        ).fetchall()
+
+    if not items:
+        await update.message.reply_text("موردی پیدا نشد.")
+        return
+
+    keyboard = [
+        [InlineKeyboardButton(title, callback_data=f"movie_{item_id}")]
+        for item_id, title in items
+    ]
+    await update.message.reply_text(
+        "نتایج جست‌وجو:",
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    if not is_admin(update.effective_user.id):
+        await update.message.reply_text("⛔ دسترسی ندارید.")
+        return
+
+    keyboard = [
+        [InlineKeyboardButton("➕ افزودن فیلم", callback_data="help_film")],
+        [InlineKeyboardButton("➕ افزودن سریال", callback_data="help_series")],
+        [InlineKeyboardButton("📊 آمار محتوا", callback_data="stats")]
+    ]
+    await update.message.reply_text(
+        "👑 پنل مدیریت",
+        reply_markup=InlineKeyboardMarkup(keyboard)
+    )
+
+async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    query = update.callback_query
+    if not is_admin(query.from_user.id):
+        await query.answer("دسترسی ندارید!", show_alert=True)
+        return
+
+    await query.answer()
+
+    if query.data == "help_film":
+        context.user_data["adding"] = "film"
+        await query.message.reply_text(
+            "حالا ویدیوی فیلم را بفرست و عنوان را در کپشن بنویس."
+        )
+
+    elif query.data == "help_series":
+        context.user_data["adding"] = "series"
+        await query.message.reply_text(
+            "حالا ویدیوی قسمت سریال را بفرست و نام سریال، فصل و قسمت را در کپشن بنویس."
+        )
+
+    elif query.data == "stats":
+        with sqlite3.connect(DB) as con:
+            count = con.execute("SELECT COUNT(*) FROM movies").fetchone()[0]
+        await query.message.reply_text(f"📊 تعداد محتوا: {count}")
+
+async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    category = context.user_data.get("adding")
+
+    if not category or not is_admin(user_id):
+        return
+
+    video = update.message.video
+    title = update.message.caption or "بدون عنوان"
+
+    with sqlite3.connect(DB) as con:
+        con.execute(
+            "INSERT INTO movies (title, category, file_id) VALUES (?, ?, ?)",
+            (title, category, video.file_id)
+        )
+
+    context.user_data.pop("adding", None)
+    await update.message.reply_text("✅ محتوا با موفقیت اضافه شد.")
+
+async def main():
+    init_db()
+
+    if not TOKEN:
+        raise RuntimeError("BOT_TOKEN is missing in environment variables")
+
+    application = Application.builder().token(TOKEN).build()
+
+    application.add_handler(CommandHandler("start", start))
+    application.add_handler(CommandHandler("admin", admin))
+    application.add_handler(CallbackQueryHandler(admin_buttons, pattern="^(help_film|help_series|stats)$"))
+    application.add_handler(CallbackQueryHandler(buttons))
+    application.add_handler(MessageHandler(filters.VIDEO, receive_video))
+    application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_text))
+
+    await application.initialize()
+    await application.start()
+    await application.updater.start_polling()
+
+app = Flask(__name__)
+
+@app.route("/")
+def home():
+    return "Seryal Film Bot is running!"
+
+def run_web():
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
+
+if __name__ == "__main__":
+    threading.Thread(target=run_web, daemon=True).start()
+    import asyncio
+    asyncio.run(main())
