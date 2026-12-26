@@ -203,6 +203,7 @@ async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     )
 
 async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    print("ADMIN FUNCTION STARTED", flush=True)
     if not is_admin(update.effective_user.id):
         await update.message.reply_text("⛔ دسترسی ندارید.")
         return
