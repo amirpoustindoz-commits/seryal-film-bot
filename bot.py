@@ -261,7 +261,7 @@ async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
     context.user_data.pop("adding", None)
     await update.message.reply_text("✅ محتوا با موفقیت اضافه شد.")
 
-async def main():
+def main():
     init_db()
 
     if not TOKEN:
@@ -276,9 +276,9 @@ async def main():
     application.add_handler(MessageHandler(filters.VIDEO, receive_video))
     application.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, search_text))
 
-    await application.initialize()
-    await application.start()
-    await application.updater.start_polling()
+    threading.Thread(target=run_web, daemon=True).start()
+    application.run_polling()
+
 
 app = Flask(__name__)
 
@@ -286,10 +286,10 @@ app = Flask(__name__)
 def home():
     return "Seryal Film Bot is running!"
 
+
 def run_web():
     app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 10000)))
 
+
 if __name__ == "__main__":
-    threading.Thread(target=run_web, daemon=True).start()
-    import asyncio
-    asyncio.run(main())
+    main()
