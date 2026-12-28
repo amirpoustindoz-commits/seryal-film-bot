@@ -25,7 +25,6 @@ BOT_USERNAME = "seryal_film_ir_bot"
 DB = "movies.db"
 
 
-
 def init_db():
     with sqlite3.connect(DB) as con:
         con.execute("""
@@ -46,7 +45,6 @@ def init_db():
                 started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
             )
         """)
-
 
 
 def is_admin(user_id):
@@ -131,11 +129,13 @@ async def send_content(chat_id, movie_id, context, expected_category=None):
 
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
+
     with sqlite3.connect(DB) as con:
         con.execute(
-        "INSERT OR IGNORE INTO users (user_id, username, first_name) VALUES (?, ?, ?)",
-        (user.id, user.username, user.first_name)
-    )
+            "INSERT OR IGNORE INTO users "
+            "(user_id, username, first_name) VALUES (?, ?, ?)",
+            (user.id, user.username, user.first_name)
+        )
 
     if context.args:
         payload = context.args[0]
@@ -207,7 +207,6 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_id = query.from_user.id
 
         if is_admin(user_id) or await subscribed(user_id, context):
-
             pending_id = context.user_data.pop(
                 "pending_content_id", None
             )
@@ -337,7 +336,8 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("➕ افزودن فیلم", callback_data="help_film")],
         [InlineKeyboardButton("➕ افزودن سریال", callback_data="help_series")],
-        [InlineKeyboardButton("📊 آمار محتوا", callback_data="stats")]
+        [InlineKeyboardButton("📊 آمار محتوا", callback_data="stats")],
+        [InlineKeyboardButton("👥 کاربران ربات", callback_data="users")]
     ]
 
     await update.message.reply_text(
@@ -376,14 +376,17 @@ async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             f"📊 تعداد محتوا: {count}"
         )
-elif query.data == "users":
-    with sqlite3.connect(DB) as con:
-        count = con.execute(
-            "SELECT COUNT(*) FROM users"
-        ).fetchone()[0]
-    await query.message.reply_text(
-        f"👥 تعداد کل کاربران ربات: {count}"
-    )
+
+    elif query.data == "users":
+        with sqlite3.connect(DB) as con:
+            count = con.execute(
+                "SELECT COUNT(*) FROM users"
+            ).fetchone()[0]
+
+        await query.message.reply_text(
+            f"👥 تعداد کل کاربران ربات: {count}"
+        )
+
 
 async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
@@ -432,14 +435,16 @@ def main():
     application.add_handler(
         CallbackQueryHandler(
             admin_buttons,
-            pattern="^(help_film|help_series|stats)$"
+            pattern="^(help_film|help_series|stats|users)$"
         )
     )
 
     application.add_handler(CallbackQueryHandler(buttons))
+
     application.add_handler(
         MessageHandler(filters.VIDEO, receive_video)
     )
+
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, search_text)
     )
