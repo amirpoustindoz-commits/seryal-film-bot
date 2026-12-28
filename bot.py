@@ -25,6 +25,7 @@ BOT_USERNAME = "seryal_film_ir_bot"
 DB = "movies.db"
 
 
+
 def init_db():
     with sqlite3.connect(DB) as con:
         con.execute("""
@@ -36,6 +37,16 @@ def init_db():
                 description TEXT DEFAULT ''
             )
         """)
+
+        con.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                user_id INTEGER PRIMARY KEY,
+                username TEXT,
+                first_name TEXT,
+                started_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
 
 
 def is_admin(user_id):
