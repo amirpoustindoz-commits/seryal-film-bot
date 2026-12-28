@@ -376,7 +376,14 @@ async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         await query.message.reply_text(
             f"📊 تعداد محتوا: {count}"
         )
-
+elif query.data == "users":
+    with sqlite3.connect(DB) as con:
+        count = con.execute(
+            "SELECT COUNT(*) FROM users"
+        ).fetchone()[0]
+    await query.message.reply_text(
+        f"👥 تعداد کل کاربران ربات: {count}"
+    )
 
 async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
