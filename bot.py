@@ -132,7 +132,7 @@ async def send_content(chat_id, movie_id, context, expected_category=None):
 async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user = update.effective_user
     with sqlite3.connect(DB) as con:
-    con.execute(
+        con.execute(
         "INSERT OR IGNORE INTO users (user_id, username, first_name) VALUES (?, ?, ?)",
         (user.id, user.username, user.first_name)
     )
