@@ -2,6 +2,7 @@
 import os
 import sqlite3
 import threading
+import asyncio
 from flask import Flask
 from telegram import Update, InlineKeyboardButton, InlineKeyboardMarkup
 from telegram.ext import (
@@ -13,7 +14,6 @@ TOKEN = os.getenv("BOT_TOKEN")
 ADMIN_IDS = [
     int(x) for x in os.getenv("ADMIN_IDS", "").split(",") if x.strip()
 ]
-
 CHANNELS = [
     x.strip() for x in os.getenv("CHANNEL_IDS", "").split(",") if x.strip()
 ]
@@ -36,7 +36,6 @@ def init_db():
                 description TEXT DEFAULT ''
             )
         """)
-
         con.execute("""
             CREATE TABLE IF NOT EXISTS users (
                 user_id INTEGER PRIMARY KEY,
@@ -66,18 +65,15 @@ async def subscribed(user_id, context):
 
 def join_keyboard():
     buttons = []
-
     for i, link in enumerate(CHANNEL_LINKS):
         buttons.append([
             InlineKeyboardButton(
                 f"عضویت در کانال {i+1}", url=link
             )
         ])
-
     buttons.append([
         InlineKeyboardButton("✅ عضو شدم", callback_data="check")
     ])
-
     return InlineKeyboardMarkup(buttons)
 
 
@@ -143,11 +139,9 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
         if payload.startswith("film_"):
             category = "film"
             content_id = payload.replace("film_", "", 1)
-
         elif payload.startswith("series_"):
             category = "series"
             content_id = payload.replace("series_", "", 1)
-
         else:
             category = None
             content_id = None
@@ -165,9 +159,7 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
                 )
                 return
 
-            await send_content(
-                user.id, movie_id, context, category
-            )
+            await send_content(user.id, movie_id, context, category)
             return
 
     if not is_admin(user.id) and not await subscribed(user.id, context):
@@ -226,13 +218,11 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
                     "✅ عضویت تأیید شد! خوش آمدی.",
                     reply_markup=main_keyboard()
                 )
-
         else:
             await query.message.reply_text(
                 "❌ هنوز در همه کانال‌ها عضو نشده‌ای.",
                 reply_markup=join_keyboard()
             )
-
         return
 
     if not await check_access(query, context):
@@ -281,7 +271,6 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif query.data.startswith("movie_"):
         movie_id = query.data.split("_", 1)[1]
-
         if movie_id.isdigit():
             await send_content(
                 query.from_user.id, int(movie_id), context
@@ -289,18 +278,48 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+    user_id = update.effective_user.id
+    term = update.message.text.strip()
+
+    # دریافت متن پیام همگانی از مدیر
+    if context.user_data.get("awaiting_broadcast") and is_admin(user_id):
+        context.user_data["awaiting_broadcast"] = False
+        context.user_data["broadcast_message"] = term
+
+        keyboard = InlineKeyboardMarkup([
+            [
+                InlineKeyboardButton(
+                    "✅ تأیید و ارسال",
+                    callback_data="broadcast_confirm"
+                )
+            ],
+            [
+                InlineKeyboardButton(
+                    "❌ لغو",
+                    callback_data="broadcast_cancel"
+                )
+            ]
+        ])
+
+        await update.message.reply_text(
+            "📢 پیش‌نمایش پیام همگانی:\n\n"
+            f"{term}\n\n"
+            "آیا برای همه کاربران ارسال شود؟",
+            reply_markup=keyboard
+        )
+        return
+
     if not context.user_data.get("searching"):
         return
 
-    if not is_admin(update.effective_user.id):
-        if not await subscribed(update.effective_user.id, context):
+    if not is_admin(user_id):
+        if not await subscribed(user_id, context):
             await update.message.reply_text(
                 "ابتدا عضو کانال‌ها شو:",
                 reply_markup=join_keyboard()
             )
             return
 
-    term = update.message.text.strip()
     context.user_data["searching"] = False
 
     with sqlite3.connect(DB) as con:
@@ -337,7 +356,8 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
         [InlineKeyboardButton("➕ افزودن فیلم", callback_data="help_film")],
         [InlineKeyboardButton("➕ افزودن سریال", callback_data="help_series")],
         [InlineKeyboardButton("📊 آمار محتوا", callback_data="stats")],
-        [InlineKeyboardButton("👥 کاربران ربات", callback_data="users")]
+        [InlineKeyboardButton("👥 کاربران ربات", callback_data="users")],
+        [InlineKeyboardButton("📢 پیام همگانی", callback_data="broadcast")]
     ]
 
     await update.message.reply_text(
@@ -385,6 +405,63 @@ async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         await query.message.reply_text(
             f"👥 تعداد کل کاربران ربات: {count}"
+        )
+
+    elif query.data == "broadcast":
+        context.user_data["awaiting_broadcast"] = True
+        context.user_data.pop("broadcast_message", None)
+
+        await query.message.reply_text(
+            "📢 متن پیام همگانی را بفرست.\n\n"
+            "بعد از ارسال، پیش‌نمایش و دکمه تأیید نمایش داده می‌شود."
+        )
+
+    elif query.data == "broadcast_cancel":
+        context.user_data.pop("broadcast_message", None)
+        context.user_data.pop("awaiting_broadcast", None)
+
+        await query.message.reply_text(
+            "❌ ارسال پیام همگانی لغو شد."
+        )
+
+    elif query.data == "broadcast_confirm":
+        message = context.user_data.pop("broadcast_message", None)
+
+        if not message:
+            await query.message.reply_text(
+                "❌ پیامی برای ارسال پیدا نشد. دوباره تلاش کن."
+            )
+            return
+
+        await query.message.reply_text(
+            "⏳ ارسال پیام همگانی شروع شد..."
+        )
+
+        with sqlite3.connect(DB) as con:
+            user_ids = [
+                row[0] for row in
+                con.execute("SELECT user_id FROM users").fetchall()
+            ]
+
+        success = 0
+        failed = 0
+
+        for uid in user_ids:
+            try:
+                await context.bot.send_message(
+                    chat_id=uid,
+                    text=message
+                )
+                success += 1
+                await asyncio.sleep(0.05)
+            except Exception:
+                failed += 1
+
+        await query.message.reply_text(
+            "✅ ارسال پیام همگانی تمام شد.\n\n"
+            f"👥 کل کاربران ثبت‌شده: {len(user_ids)}\n"
+            f"✅ ارسال موفق: {success}\n"
+            f"❌ ارسال ناموفق: {failed}"
         )
 
 
@@ -435,7 +512,7 @@ def main():
     application.add_handler(
         CallbackQueryHandler(
             admin_buttons,
-            pattern="^(help_film|help_series|stats|users)$"
+            pattern="^(help_film|help_series|stats|users|broadcast|broadcast_confirm|broadcast_cancel)$"
         )
     )
 
