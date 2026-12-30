@@ -1,3 +1,4 @@
+
 import os
 import sqlite3
 import threading
@@ -66,9 +67,7 @@ def join_keyboard():
     buttons = []
     for i, link in enumerate(CHANNEL_LINKS):
         buttons.append([
-            InlineKeyboardButton(
-                f"عضویت در کانال {i+1}", url=link
-            )
+            InlineKeyboardButton(f"عضویت در کانال {i+1}", url=link)
         ])
     buttons.append([
         InlineKeyboardButton("✅ عضو شدم", callback_data="check")
@@ -82,12 +81,8 @@ def main_keyboard():
             InlineKeyboardButton("🎬 فیلم‌ها", callback_data="films"),
             InlineKeyboardButton("📺 سریال‌ها", callback_data="series")
         ],
-        [
-            InlineKeyboardButton("🔎 جست‌وجو", callback_data="search")
-        ],
-        [
-            InlineKeyboardButton("👤 حساب کاربری", callback_data="account")
-        ]
+        [InlineKeyboardButton("🔎 جست‌وجو", callback_data="search")],
+        [InlineKeyboardButton("👤 حساب کاربری", callback_data="account")]
     ])
 
 
@@ -151,7 +146,6 @@ async def start(update: Update, context: ContextTypes.DEFAULT_TYPE):
             if not is_admin(user.id) and not await subscribed(user.id, context):
                 context.user_data["pending_content_id"] = movie_id
                 context.user_data["pending_category"] = category
-
                 await update.message.reply_text(
                     "🎬 برای دریافت این محتوا، ابتدا عضو هر سه کانال شو:",
                     reply_markup=join_keyboard()
@@ -198,17 +192,11 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         user_id = query.from_user.id
 
         if is_admin(user_id) or await subscribed(user_id, context):
-            pending_id = context.user_data.pop(
-                "pending_content_id", None
-            )
-            pending_category = context.user_data.pop(
-                "pending_category", None
-            )
+            pending_id = context.user_data.pop("pending_content_id", None)
+            pending_category = context.user_data.pop("pending_category", None)
 
             if pending_id is not None:
-                await query.message.reply_text(
-                    "✅ عضویت تأیید شد! محتوای درخواستی:"
-                )
+                await query.message.reply_text("✅ عضویت تأیید شد! محتوای درخواستی:")
                 await send_content(
                     user_id, pending_id, context, pending_category
                 )
@@ -238,17 +226,11 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
             ).fetchall()
 
         if not items:
-            await query.message.reply_text(
-                "هنوز محتوایی اضافه نشده است."
-            )
+            await query.message.reply_text("هنوز محتوایی اضافه نشده است.")
             return
 
         keyboard = [
-            [
-                InlineKeyboardButton(
-                    title, callback_data=f"movie_{item_id}"
-                )
-            ]
+            [InlineKeyboardButton(title, callback_data=f"movie_{item_id}")]
             for item_id, title in items
         ]
 
@@ -259,9 +241,7 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     elif query.data == "search":
         context.user_data["searching"] = True
-        await query.message.reply_text(
-            "🔎 اسم فیلم یا سریال را بفرست."
-        )
+        await query.message.reply_text("🔎 اسم فیلم یا سریال را بفرست.")
 
     elif query.data == "account":
         await query.message.reply_text(
@@ -271,39 +251,25 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
     elif query.data.startswith("movie_"):
         movie_id = query.data.split("_", 1)[1]
         if movie_id.isdigit():
-            await send_content(
-                query.from_user.id, int(movie_id), context
-            )
+            await send_content(query.from_user.id, int(movie_id), context)
 
 
 async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     user_id = update.effective_user.id
     term = update.message.text.strip()
 
-    # دریافت متن پیام همگانی از مدیر
     if context.user_data.get("awaiting_broadcast") and is_admin(user_id):
         context.user_data["awaiting_broadcast"] = False
         context.user_data["broadcast_message"] = term
 
         keyboard = InlineKeyboardMarkup([
-            [
-                InlineKeyboardButton(
-                    "✅ تأیید و ارسال",
-                    callback_data="broadcast_confirm"
-                )
-            ],
-            [
-                InlineKeyboardButton(
-                    "❌ لغو",
-                    callback_data="broadcast_cancel"
-                )
-            ]
+            [InlineKeyboardButton("✅ تأیید و ارسال", callback_data="broadcast_confirm")],
+            [InlineKeyboardButton("❌ لغو", callback_data="broadcast_cancel")]
         ])
 
         await update.message.reply_text(
             "📢 پیش‌نمایش پیام همگانی:\n\n"
-            f"{term}\n\n"
-            "آیا برای همه کاربران ارسال شود؟",
+            f"{term}\n\nآیا برای همه کاربران ارسال شود؟",
             reply_markup=keyboard
         )
         return
@@ -311,13 +277,12 @@ async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
     if not context.user_data.get("searching"):
         return
 
-    if not is_admin(user_id):
-        if not await subscribed(user_id, context):
-            await update.message.reply_text(
-                "ابتدا عضو کانال‌ها شو:",
-                reply_markup=join_keyboard()
-            )
-            return
+    if not is_admin(user_id) and not await subscribed(user_id, context):
+        await update.message.reply_text(
+            "ابتدا عضو کانال‌ها شو:",
+            reply_markup=join_keyboard()
+        )
+        return
 
     context.user_data["searching"] = False
 
@@ -332,11 +297,7 @@ async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     keyboard = [
-        [
-            InlineKeyboardButton(
-                title, callback_data=f"movie_{item_id}"
-            )
-        ]
+        [InlineKeyboardButton(title, callback_data=f"movie_{item_id}")]
         for item_id, title in items
     ]
 
@@ -354,6 +315,8 @@ async def admin(update: Update, context: ContextTypes.DEFAULT_TYPE):
     keyboard = [
         [InlineKeyboardButton("➕ افزودن فیلم", callback_data="help_film")],
         [InlineKeyboardButton("➕ افزودن سریال", callback_data="help_series")],
+        [InlineKeyboardButton("🗑 حذف فیلم", callback_data="delete_film")],
+        [InlineKeyboardButton("🗑 حذف سریال", callback_data="delete_series")],
         [InlineKeyboardButton("📊 آمار محتوا", callback_data="stats")],
         [InlineKeyboardButton("👥 کاربران ربات", callback_data="users")],
         [InlineKeyboardButton("📢 پیام همگانی", callback_data="broadcast")]
@@ -373,68 +336,135 @@ async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
         return
 
     await query.answer()
+    data = query.data
 
-    if query.data == "help_film":
+    if data == "help_film":
         context.user_data["adding"] = "film"
         await query.message.reply_text(
             "حالا ویدیوی فیلم را بفرست و عنوان را در کپشن بنویس."
         )
 
-    elif query.data == "help_series":
+    elif data == "help_series":
         context.user_data["adding"] = "series"
         await query.message.reply_text(
             "حالا ویدیوی قسمت سریال را بفرست و نام سریال، فصل و قسمت را در کپشن بنویس."
         )
 
-    elif query.data == "stats":
+    elif data in ("delete_film", "delete_series"):
+        category = "film" if data == "delete_film" else "series"
+
         with sqlite3.connect(DB) as con:
-            count = con.execute(
-                "SELECT COUNT(*) FROM movies"
-            ).fetchone()[0]
+            items = con.execute(
+                "SELECT id, title FROM movies "
+                "WHERE category=? ORDER BY id DESC",
+                (category,)
+            ).fetchall()
+
+        if not items:
+            await query.message.reply_text("محتوایی برای حذف وجود ندارد.")
+            return
+
+        keyboard = [
+            [
+                InlineKeyboardButton(
+                    f"🗑 {title} (شناسه {item_id})",
+                    callback_data=f"delitem_{item_id}"
+                )
+            ]
+            for item_id, title in items
+        ]
 
         await query.message.reply_text(
-            f"📊 تعداد محتوا: {count}"
+            "محتوایی را که می‌خواهی حذف کنی انتخاب کن:",
+            reply_markup=InlineKeyboardMarkup(keyboard)
         )
 
-    elif query.data == "users":
+    elif data.startswith("delitem_"):
+        item_id = data.replace("delitem_", "", 1)
+
+        if not item_id.isdigit():
+            return
+
         with sqlite3.connect(DB) as con:
-            count = con.execute(
-                "SELECT COUNT(*) FROM users"
-            ).fetchone()[0]
+            item = con.execute(
+                "SELECT title, category FROM movies WHERE id=?",
+                (int(item_id),)
+            ).fetchone()
+
+        if not item:
+            await query.message.reply_text("این محتوا پیدا نشد.")
+            return
+
+        title, category = item
+        context.user_data["pending_delete_id"] = int(item_id)
+
+        keyboard = InlineKeyboardMarkup([
+            [InlineKeyboardButton("✅ بله، حذف شود", callback_data="confirm_delete")],
+            [InlineKeyboardButton("❌ انصراف", callback_data="cancel_delete")]
+        ])
 
         await query.message.reply_text(
-            f"👥 تعداد کل کاربران ربات: {count}"
+            f"⚠️ مطمئنی این محتوا حذف شود؟\n\n"
+            f"عنوان: {title}\n"
+            f"نوع: {'فیلم' if category == 'film' else 'سریال'}",
+            reply_markup=keyboard
         )
 
-    elif query.data == "broadcast":
+    elif data == "confirm_delete":
+        item_id = context.user_data.pop("pending_delete_id", None)
+
+        if item_id is None:
+            await query.message.reply_text("درخواستی برای حذف پیدا نشد.")
+            return
+
+        with sqlite3.connect(DB) as con:
+            item = con.execute(
+                "SELECT title FROM movies WHERE id=?",
+                (item_id,)
+            ).fetchone()
+
+            if item:
+                con.execute("DELETE FROM movies WHERE id=?", (item_id,))
+
+        if item:
+            await query.message.reply_text(f"✅ «{item[0]}» با موفقیت حذف شد.")
+        else:
+            await query.message.reply_text("این محتوا قبلاً حذف شده است.")
+
+    elif data == "cancel_delete":
+        context.user_data.pop("pending_delete_id", None)
+        await query.message.reply_text("❌ حذف محتوا لغو شد.")
+
+    elif data == "stats":
+        with sqlite3.connect(DB) as con:
+            count = con.execute("SELECT COUNT(*) FROM movies").fetchone()[0]
+        await query.message.reply_text(f"📊 تعداد محتوا: {count}")
+
+    elif data == "users":
+        with sqlite3.connect(DB) as con:
+            count = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+        await query.message.reply_text(f"👥 تعداد کل کاربران ربات: {count}")
+
+    elif data == "broadcast":
         context.user_data["awaiting_broadcast"] = True
         context.user_data.pop("broadcast_message", None)
-
         await query.message.reply_text(
-            "📢 متن پیام همگانی را بفرست.\n\n"
-            "بعد از ارسال، پیش‌نمایش و دکمه تأیید نمایش داده می‌شود."
+            "📢 متن پیام همگانی را بفرست."
         )
 
-    elif query.data == "broadcast_cancel":
+    elif data == "broadcast_cancel":
         context.user_data.pop("broadcast_message", None)
         context.user_data.pop("awaiting_broadcast", None)
+        await query.message.reply_text("❌ ارسال پیام همگانی لغو شد.")
 
-        await query.message.reply_text(
-            "❌ ارسال پیام همگانی لغو شد."
-        )
-
-    elif query.data == "broadcast_confirm":
+    elif data == "broadcast_confirm":
         message = context.user_data.pop("broadcast_message", None)
 
         if not message:
-            await query.message.reply_text(
-                "❌ پیامی برای ارسال پیدا نشد. دوباره تلاش کن."
-            )
+            await query.message.reply_text("❌ پیامی برای ارسال پیدا نشد.")
             return
 
-        await query.message.reply_text(
-            "⏳ ارسال پیام همگانی شروع شد..."
-        )
+        await query.message.reply_text("⏳ ارسال پیام همگانی شروع شد...")
 
         with sqlite3.connect(DB) as con:
             user_ids = [
@@ -447,10 +477,7 @@ async def admin_buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
         for uid in user_ids:
             try:
-                await context.bot.send_message(
-                    chat_id=uid,
-                    text=message
-                )
+                await context.bot.send_message(chat_id=uid, text=message)
                 success += 1
                 await asyncio.sleep(0.05)
             except Exception:
@@ -476,8 +503,7 @@ async def receive_video(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
     with sqlite3.connect(DB) as con:
         cursor = con.execute(
-            "INSERT INTO movies (title, category, file_id) "
-            "VALUES (?, ?, ?)",
+            "INSERT INTO movies (title, category, file_id) VALUES (?, ?, ?)",
             (title, category, video.file_id)
         )
         movie_id = cursor.lastrowid
@@ -499,9 +525,7 @@ def main():
     init_db()
 
     if not TOKEN:
-        raise RuntimeError(
-            "BOT_TOKEN is missing in environment variables"
-        )
+        raise RuntimeError("BOT_TOKEN is missing in environment variables")
 
     application = Application.builder().token(TOKEN).build()
 
@@ -511,16 +535,12 @@ def main():
     application.add_handler(
         CallbackQueryHandler(
             admin_buttons,
-            pattern="^(help_film|help_series|stats|users|broadcast|broadcast_confirm|broadcast_cancel)$"
+            pattern=r"^(help_film|help_series|delete_film|delete_series|delitem_\d+|confirm_delete|cancel_delete|stats|users|broadcast|broadcast_confirm|broadcast_cancel)$"
         )
     )
 
     application.add_handler(CallbackQueryHandler(buttons))
-
-    application.add_handler(
-        MessageHandler(filters.VIDEO, receive_video)
-    )
-
+    application.add_handler(MessageHandler(filters.VIDEO, receive_video))
     application.add_handler(
         MessageHandler(filters.TEXT & ~filters.COMMAND, search_text)
     )
