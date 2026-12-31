@@ -255,6 +255,8 @@ async def buttons(update: Update, context: ContextTypes.DEFAULT_TYPE):
 
 
 async def search_text(update: Update, context: ContextTypes.DEFAULT_TYPE):
+        if update.effective_user is None:
+        return
     user_id = update.effective_user.id
     term = update.message.text.strip()
 
